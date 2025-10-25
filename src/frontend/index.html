@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Restaurant Host - Multi-Tenant Restaurant Management</title>
+    <link rel="stylesheet" href="styles.css">
+    <!-- React 18 CDN -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <!-- Babel for JSX transformation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- QR Code generation library -->
+    <script src="https://unpkg.com/qrcode@1.5.3/build/qrcode.min.js"></script>
+    <script>
+      // Wait for QRCode library to load
+      let qrCodeReady = false;
+      
+      function checkQRCode() {
+        if (typeof QRCode !== 'undefined') {
+          qrCodeReady = true;
+          console.log('✅ QRCode library loaded successfully');
+          window.dispatchEvent(new CustomEvent('qrCodeReady'));
+        } else {
+          console.log('⏳ Waiting for QRCode library...');
+          setTimeout(checkQRCode, 100);
+        }
+      }
+      
+      window.addEventListener('load', checkQRCode);
+      checkQRCode();
+    </script>
+</head>
+<body>
+    <div id="root"></div>
+    
+    <!-- 
+    MULTI-TENANT QR MENU PLATFORM:
+    
+    1. Restaurant owners can register and get instant QR codes
+    2. No separate coding required for each restaurant
+    3. Centralized platform manages all restaurants
+    4. Each restaurant gets unique URL and QR codes
+    5. All data stored in browser localStorage for demo
+    -->
+    
+    <script type="text/babel" src="app.js"></script>
+</body>
+</html>

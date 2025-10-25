@@ -1,0 +1,391 @@
+/**
+ * QR Restaurant Host - Multi-Tenant Restaurant Management
+ * 
+ * Features:
+ * - Restaurant owners can register and get instant QR codes
+ * - No separate coding required for each restaurant
+ * - Centralized platform manages all restaurants
+ * - Each restaurant gets unique URL and QR codes
+ */
+
+const { useState, useEffect } = React;
+
+// Server API utilities
+const api = {
+  getRestaurants: async () => {
+    const resp = await fetch('/api/restaurants');
+    if (!resp.ok) throw new Error('Failed to fetch restaurants');
+    return resp.json();
+  },
+  
+  createRestaurant: async (restaurantData) => {
+    const resp = await fetch('/api/restaurants', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(restaurantData)
+    });
+    if (!resp.ok) {
+      const error = await resp.json();
+      throw new Error(error.error || 'Failed to create restaurant');
+    }
+    return resp.json();
+  },
+  
+  getRestaurantBySlug: async (slug) => {
+    const resp = await fetch(`/api/restaurants/${slug}`);
+    if (!resp.ok) throw new Error('Failed to fetch restaurant');
+    return resp.json();
+  },
+  
+  createOrder: async (restaurantId, orderData) => {
+    const resp = await fetch(`/api/restaurants/${restaurantId}/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(orderData)
+    });
+    if (!resp.ok) {
+      const error = await resp.json();
+      throw new Error(error.error || 'Failed to create order');
+    }
+    return resp.json();
+  }
+};
+
+// Main App Component
+function App() {
+  const [currentView, setCurrentView] = useState('platform');
+  const [restaurants, setRestaurants] = useState([]);
+  const [selectedRestaurant, setSelectedRestaurant] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const [qrCodeUrl, setQrCodeUrl] = useState('');
+  
+  // Restaurant registration form
+  const [formData, setFormData] = useState({
+    restaurantName: '',
+    ownerName: '',
+    ownerEmail: '',
+    phone: '',
+    address: '',
+    cuisine: '',
+    slug: ''
+  });
+  
+  // Customer view state
+  const [customerView, setCustomerView] = useState({
+    restaurant: null,
+    table: 1,
+    menu: [],
+    cart: [],
+    orders: []
+  });
+
+  // Load restaurants on mount
+  useEffect(() => {
+    const fetchRestaurants = async () => {
+      try {
+        const data = await api.getRestaurants();
+        setRestaurants(data);
+      } catch (err) {
+        console.error('❌ Failed to fetch restaurants:', err);
+        setError('Failed to load restaurants. Please try again later.');
+      }
+    };
+
+    fetchRestaurants();
+  }, []);
+
+  // Auto-generate slug from restaurant name
+  const handleRestaurantNameChange = (e) => {
+    const name = e.target.value;
+    const slug = name
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, '')
+      .replace(/\s+/g, '-')
+      .substring(0, 50);
+    
+    setFormData({
+      ...formData,
+      restaurantName: name,
+      slug: slug
+    });
+  };
+
+  // Form validation
+  const validateForm = () => {
+    if (!formData.restaurantName.trim()) {
+      setError('Restaurant name is required');
+      return false;
+    }
+    if (!formData.ownerName.trim()) {
+      setError('Owner name is required');
+      return false;
+    }
+    if (!formData.ownerEmail.trim()) {
+      setError('Owner email is required');
+      return false;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.ownerEmail)) {
+      setError('Please enter a valid email address');
+      return false;
+    }
+    if (!formData.slug.trim()) {
+      setError('Restaurant slug is required');
+      return false;
+    }
+    if (!/^[a-z0-9-]+$/.test(formData.slug)) {
+      setError('Restaurant slug must contain only lowercase letters, numbers, and hyphens');
+      return false;
+    }
+    return true;
+  };
+
+  // Register new restaurant
+  const handleRestaurantRegistration = async (e) => {
+    e.preventDefault();
+    setError('');
+    setSuccess('');
+
+    if (!validateForm()) return;
+
+    setLoading(true);
+    try {
+      const data = await api.createRestaurant({
+        restaurantName: formData.restaurantName,
+        ownerName: formData.ownerName,
+        ownerEmail: formData.ownerEmail,
+        phone: formData.phone,
+        address: formData.address,
+        cuisine: formData.cuisine,
+        slug: formData.slug
+      });
+
+      // Refresh the restaurants list
+      const updatedRestaurants = await api.getRestaurants();
+      setRestaurants(updatedRestaurants);
+      
+      // Find and set the newly created restaurant
+      const newRestaurant = updatedRestaurants.find(r => r.slug === formData.slug);
+      if (newRestaurant) {
+        setSelectedRestaurant(newRestaurant);
+        setSuccess(`Restaurant "${formData.restaurantName}" registered successfully!`);
+        // Clear form
+        setFormData({ restaurantName: '', ownerName: '', ownerEmail: '', phone: '', address: '', cuisine: '', slug: '' });
+        // Generate QR for convenience
+        setTimeout(() => handleQRPreview(newRestaurant, 1), 500);
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to register restaurant');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Generate QR code
+  const generateQRCode = (restaurant, table) => {
+    return new Promise((resolve, reject) => {
+      const waitForQRCode = () => {
+        if (typeof QRCode !== 'undefined') {
+          try {
+            const baseUrl = window.location.origin + window.location.pathname;
+            const qrUrl = `${baseUrl}?view=customer&restaurant=${restaurant.slug}&table=${table}`;
+            
+            console.log('🔗 Generating QR for URL:', qrUrl);
+            
+            QRCode.toDataURL(qrUrl, {
+              width: 300,
+              margin: 2,
+              color: {
+                dark: '#000000',
+                light: '#FFFFFF'
+              }
+            }, (err, url) => {
+              if (err) {
+                console.error('❌ QRCode generation error:', err);
+                reject(new Error('QRCode generation failed: ' + err.message));
+              } else {
+                console.log('✅ QRCode generated successfully');
+                resolve(url);
+              }
+            });
+          } catch (error) {
+            console.error('❌ QRCode generation exception:', error);
+            reject(new Error('QRCode generation exception: ' + error.message));
+          }
+        } else {
+          console.log('⏳ QRCode library not ready, waiting...');
+          setTimeout(waitForQRCode, 200);
+        }
+      };
+      
+      waitForQRCode();
+    });
+  };
+
+  // Handle QR preview
+  const handleQRPreview = async (restaurant, table = 1) => {
+    setLoading(true);
+    setError('');
+    
+    try {
+      console.log('🚀 Starting QR generation for:', restaurant.restaurantName, 'Table:', table);
+      
+      // Try direct QRCode generation
+      try {
+        const qrUrl = await generateQRCode(restaurant, table);
+        setQrCodeUrl(qrUrl);
+        setSelectedRestaurant(restaurant);
+        setSuccess('✅ QR code generated successfully!');
+        console.log('✅ QR code generated successfully');
+        return;
+      } catch (qrError) {
+        console.log('⚠️ Method 1 failed, trying fallback...', qrError.message);
+      }
+      
+      // Fallback using external QR service
+      const baseUrl = window.location.origin + window.location.pathname;
+      const qrUrl = `${baseUrl}?view=customer&restaurant=${restaurant.slug}&table=${table}`;
+      const fallbackQRUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(qrUrl)}`;
+      
+      console.log('🔄 Trying fallback QR service...');
+      setQrCodeUrl(fallbackQRUrl);
+      setSelectedRestaurant(restaurant);
+      setSuccess('✅ QR code generated using fallback method!');
+      console.log('✅ Fallback QR code generated');
+      
+    } catch (err) {
+      console.error('❌ All QR generation methods failed:', err);
+      setError('Failed to generate QR code. Please try again or check console for details.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Switch to customer view
+  const switchToCustomerView = async (restaurant, table = 1) => {
+    try {
+      const data = await api.getRestaurantBySlug(restaurant.slug);
+      setCurrentView('customer');
+      setCustomerView({
+        restaurant: data,
+        table,
+        menu: data.menu || [],
+        cart: [],
+        orders: data.orders || []
+      });
+    } catch (err) {
+      setError('Failed to load restaurant menu: ' + err.message);
+    }
+  };
+
+  // Switch to restaurant owner dashboard
+  const switchToOwnerDashboard = async (restaurant) => {
+    try {
+      const data = await api.getRestaurantBySlug(restaurant.slug);
+      setCurrentView('owner-dashboard');
+      setSelectedRestaurant(data);
+    } catch (err) {
+      setError('Failed to load restaurant data: ' + err.message);
+    }
+  };
+
+  // Add item to cart
+  const addToCart = (item) => {
+    setCustomerView(prev => ({
+      ...prev,
+      cart: [...prev.cart, { ...item, quantity: 1 }]
+    }));
+  };
+
+  // Update cart item quantity
+  const updateCartItem = (itemId, quantity) => {
+    setCustomerView(prev => ({
+      ...prev,
+      cart: prev.cart.map(item => 
+        item.id === itemId 
+          ? { ...item, quantity: Math.max(0, quantity) }
+          : item
+      ).filter(item => item.quantity > 0)
+    }));
+  };
+
+  // Submit order
+  const submitOrder = async () => {
+    if (customerView.cart.length === 0) {
+      setError('Your cart is empty');
+      return;
+    }
+
+    try {
+      const order = {
+        table: customerView.table,
+        items: customerView.cart,
+        status: 'pending',
+        total: customerView.cart.reduce((sum, item) => sum + (item.price * item.quantity), 0),
+        createdAt: new Date().toISOString()
+      };
+
+      const newOrder = await api.createOrder(customerView.restaurant.id, order);
+      
+      // Update customer view
+      setCustomerView(prev => ({
+        ...prev,
+        cart: [],
+        orders: [...prev.orders, newOrder]
+      }));
+
+      setSuccess('Order placed successfully!');
+    } catch (err) {
+      console.error('Order submission error:', err);
+      setError('Failed to place order. Please try again.');
+    }
+  };
+
+  // Handle URL parameters for customer view
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const view = urlParams.get('view');
+    const restaurantSlug = urlParams.get('restaurant');
+    const table = urlParams.get('table');
+
+    if (view === 'customer' && restaurantSlug) {
+      const restaurant = restaurants.find(r => r.slug === restaurantSlug);
+      if (restaurant) {
+        switchToCustomerView(restaurant, parseInt(table) || 1);
+      }
+    }
+  }, [restaurants]);
+
+  // ... rest of the component code (JSX) remains the same ...
+  // Note: You'll need to update the JSX to use the new state and functions
+  // and remove any localStorage references
+
+  return (
+    <div className="app">
+      {error && (
+        <div className="message message-error">
+          ❌ {error}
+        </div>
+      )}
+      
+      {success && (
+        <div className="message message-success">
+          ✅ {success}
+        </div>
+      )}
+      
+      {loading && (
+        <div className="loading-overlay">
+          <div className="spinner"></div>
+          <p>Loading...</p>
+        </div>
+      )}
+      
+      {/* Rest of your JSX */}
+    </div>
+  );
+}
+
+// Render the app
+ReactDOM.render(<App />, document.getElementById('root'));

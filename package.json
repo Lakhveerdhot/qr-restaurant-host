@@ -1,0 +1,39 @@
+{
+  "name": "qr-restaurant-host",
+  "version": "1.0.0",
+  "description": "Multi-tenant QR code restaurant menu system with Google Apps Script backend",
+  "main": "src/server/index.js",
+  "scripts": {
+    "start": "node src/server/index.js",
+    "dev": "nodemon src/server/index.js",
+    "deploy-tenant": "node scripts/deployTenant.js",
+    "setup-db": "psql -d qr_restaurant_host -f sql/create_tenants_table.sql",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [
+    "qr-code",
+    "restaurant",
+    "menu",
+    "google-apps-script",
+    "multi-tenant",
+    "express",
+    "nodejs"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
+    "googleapis": "^126.0.1",
+    "pg": "^8.11.3",
+    "qrcode": "^1.5.3",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.1"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  }
+}
